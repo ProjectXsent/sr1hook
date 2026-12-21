@@ -3,12 +3,12 @@
 #include "srhook/log.h"
 #include "srhook/patch_engine.h"
 #include <iterator>
-
-#if defined(_MSC_VER)
-#  include <intrin.h>
-#  define SRHOOK_RETURN_ADDRESS() _ReturnAddress()
+#ifdef _MSC_VER
+#include <intrin.h>
+#pragma intrinsic(_ReturnAddress)
+#define SR_RETURN_ADDRESS() _ReturnAddress()
 #else
-#  define SRHOOK_RETURN_ADDRESS() __builtin_return_address(0)
+#define SR_RETURN_ADDRESS() __builtin_return_address(0)
 #endif
 
 namespace srhook {
@@ -94,7 +94,7 @@ void __cdecl HudSubmitHook(unsigned flags, const void* tri)
         }
         // caller = return address into the 2D renderer; x/y are the triangle's pixel bounds
         g_log.Printf("HudFix tri: caller=%08X flags=%08X x=%d..%d y=%d..%d",
-                     static_cast<unsigned>(reinterpret_cast<uintptr_t>(SRHOOK_RETURN_ADDRESS())), flags,
+                     reinterpret_cast<unsigned>(SR_RETURN_ADDRESS()), flags,
                      static_cast<int>(lo), static_cast<int>(hi), static_cast<int>(ylo), static_cast<int>(yhi));
     }
     alignas(8) unsigned char buf[kTriangleSize];

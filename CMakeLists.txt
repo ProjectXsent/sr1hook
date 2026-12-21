@@ -18,6 +18,7 @@ add_library(SRHook SHARED
     src/hooks.cpp
     src/hudfix.cpp
     src/widescreen.cpp
+    src/input.cpp
     src/ini.cpp
     src/log.cpp
     src/patch_engine.cpp
@@ -26,6 +27,7 @@ add_library(SRHook SHARED
     include/srhook/hooks.h
     include/srhook/hudfix.h
     include/srhook/widescreen.h
+    include/srhook/input.h
     include/srhook/ini.h
     include/srhook/log.h
     include/srhook/patch_engine.h

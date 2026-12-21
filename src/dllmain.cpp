@@ -1,4 +1,4 @@
-// SRHook for Soul Reaver 1, GOG build of kain2.exe).
+// SRHook - reconstructed from SRHook.dll (Soul Reaver 1, GOG build of kain2.exe).
 //
 // The DLL has no exports. Once loaded into the game process (injection, import patch or an
 // ASI-style loader) DllMain applies all patches immediately.
@@ -10,6 +10,7 @@
 #include "srhook/patch_engine.h"
 #include "srhook/patches.h"
 #include "srhook/widescreen.h"
+#include "srhook/input.h"
 
 namespace {
 
@@ -61,7 +62,6 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE, DWORD reason, LPVOID)
         WriteMemory(addr::kWndProcSlot, &hook, sizeof(hook));
 
         InitTimer();
-
         static const char kIniPath[] = ".\\SRHook.ini";
         Ini ini;
         const bool haveIni = ini.Open(kIniPath);
@@ -76,6 +76,11 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE, DWORD reason, LPVOID)
         SetWidescreenMode(haveIni ? ini.ReadInt("Hook", "Widescreen", 1, true) : 1);
 
         ApplyAllPatches();
+
+        // SR1Patch-style input (XInput, DirectInput8 keyboard/mouse, camera control, rumble).
+        SetControllerFix(haveIni ? ini.ReadInt("Hook", "ControllerFix", 1, true) : 1,
+                         haveIni ? ini.ReadInt("Hook", "Vibration", 1, true) : 1);
+        InstallControllerFix();
 
         // The HUD remap belongs to the legacy (stretched 4:3) method only: the SR1Patch-style
         // widescreen lays out the 2D layer itself.
