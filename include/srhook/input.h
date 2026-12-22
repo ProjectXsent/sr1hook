@@ -13,10 +13,15 @@ namespace srhook {
 //     right stick X rotate the camera (L2/R2), the left stick walks/runs by tilt.
 //
 // Settings ([Hook] in SRHook.ini):
-//   ControllerFix=1   1 = use this input code (default), 0 = the game's original input
+//   ControllerFix=1   gamepad support: XInput, DirectInput joystick fallback, rumble, right-stick camera
+//   MouseControl=1   mouse support (buttons, camera look, wheel); the keyboard goes through DirectInput8
 //   Vibration=1       rumble on XInput pads (0 = off)
+// Both off = the game's original input code. Either one on replaces it (the keyboard is always read
+// by this code then, and the other half is simply left out).
 void SetControllerFix(int enabled, int vibration);
+void SetMouseControl(int enabled);
 bool ControllerFixEnabled();
+bool MouseControlEnabled();
 
 // Installs the hooks (checks the original bytes first). Returns true if installed.
 bool InstallControllerFix();

@@ -2,6 +2,7 @@
 #include <intrin.h>
 #endif
 #include "srhook/input.h"
+#include "srhook/hooks.h"
 #include "srhook/addresses.h"
 #include "srhook/log.h"
 #include "srhook/patch_engine.h"
@@ -111,7 +112,7 @@ struct State {
     u32              enumKeyboard; // 0x1000B2D0: 1 while the enumeration creates the keyboard
 } S;
 
-struct Cfg { int enabled = 1; int vibration = 1; bool installed = false; } g_cfg;
+struct Cfg { int pad = 1; int kbm = 1; int vibration = 1; bool installed = false; } g_cfg;
 
 // --- COM / DirectInput helpers ---------------------------------------------------------------
 template <typename... A>
@@ -367,7 +368,7 @@ int __cdecl InputInit(void** pInst)                      // 0x100061A4 (replaces
     Com(S.di, kEnumDevices, 0x13u, reinterpret_cast<void*>(&EnumCallback), (void*)0, 1u);   // DI8DEVTYPE_KEYBOARD
     if (G<u32>(kKbdPresent) == 0) return 0;
 
-    if (Com(S.di, kCreateDevice, kGUID_SysMouse, &S.mouse, (void*)0) == 0) {
+    if (g_cfg.kbm && Com(S.di, kCreateDevice, kGUID_SysMouse, &S.mouse, (void*)0) == 0) {
         if (Com(S.mouse, kSetDataFormat, &g_mouseFormat) == 0 &&
             Com(S.mouse, kSetCoopLevel, G<void*>(kWindowHandle), 6) == 0) {
             Com(S.mouse, kAcquire);
@@ -377,9 +378,11 @@ int __cdecl InputInit(void** pInst)                      // 0x100061A4 (replaces
         }
     }
 
-    XInit();
-    if (S.xOk) G<u32>(kJoyPresent) = 1;
-    else       Com(S.di, kEnumDevices, 4u, reinterpret_cast<void*>(&EnumCallback), (void*)0, 1u);   // DI8DEVCLASS_GAMECTRL
+    if (g_cfg.pad) {                                     // ControllerFix=0: no gamepad is set up at all
+        XInit();
+        if (S.xOk) G<u32>(kJoyPresent) = 1;
+        else       Com(S.di, kEnumDevices, 4u, reinterpret_cast<void*>(&EnumCallback), (void*)0, 1u);   // DI8DEVCLASS_GAMECTRL
+    }
 
     Zero(reinterpret_cast<void*>(kKeyState), 0x100);
     Zero(reinterpret_cast<void*>(kKeyStatePrev), 0x100);
@@ -557,7 +560,7 @@ void __cdecl InputPoll()
     G<u32>(kConfirmFlag) = S.st27 & 1u;
 
     // ---- debug hotkeys (-t2p) ----
-    if (S.t2p && !notPlaying) {
+    if (S.t2p && !notPlaying && DebugKeysEnabled()) {
         if (GetAsyncKeyState('2') & 1) reinterpret_cast<void(*)()>(0x40C470)();
         if (GetAsyncKeyState('3') & 1) Hotkey3();
         if (GetAsyncKeyState('5') & 1) reinterpret_cast<void(__cdecl*)(int, int, int, int)>(0x4B1CF0)(0, 2, 0x4000E, 1);
@@ -585,12 +588,14 @@ void __cdecl RumbleRight(int a, int b) { Rumble(0, 0, a, b); }
 
 } // namespace
 
-void SetControllerFix(int enabled, int vibration) { g_cfg.enabled = enabled; g_cfg.vibration = vibration; }
-bool ControllerFixEnabled() { return g_cfg.enabled != 0; }
+void SetControllerFix(int enabled, int vibration) { g_cfg.pad = enabled != 0; g_cfg.vibration = vibration; }
+void SetMouseControl(int enabled) { g_cfg.kbm = enabled != 0; }
+bool ControllerFixEnabled() { return g_cfg.pad != 0; }
+bool MouseControlEnabled() { return g_cfg.kbm != 0; }
 
 bool InstallControllerFix()
 {
-    if (!g_cfg.enabled || g_cfg.installed) return false;
+    if ((!g_cfg.pad && !g_cfg.kbm) || g_cfg.installed) return false;
 
     struct Rel { uintptr_t operand; uintptr_t orig; const void* hook; };
     const Rel rels[] = {
@@ -613,7 +618,7 @@ bool InstallControllerFix()
         }
     }
     for (const Entry& e : entries)
-        if (G<u8>(e.addr) != e.expect) {
+        if (g_cfg.pad && G<u8>(e.addr) != e.expect) {
             g_log.Printf("ControllerFix: unexpected bytes at %08X - input patches skipped", unsigned(e.addr));
             return false;
         }
@@ -627,12 +632,13 @@ bool InstallControllerFix()
         return false;
     }
 
-    S.vibro = g_cfg.vibration ? 1 : 0;
+    S.vibro = (g_cfg.pad && g_cfg.vibration) ? 1 : 0;
     for (const Rel& r : rels) {
         const u32 rel = u32(reinterpret_cast<uintptr_t>(r.hook) - r.operand - 4);
         WriteMemory(r.operand, &rel, 4);
     }
     for (const Entry& e : entries) {
+        if (!g_cfg.pad) break;                // rumble belongs to the gamepad half
         u8 d[5]; d[0] = 0xE9;
         const u32 rel = u32(reinterpret_cast<uintptr_t>(e.hook) - e.addr - 5);
         d[1] = u8(rel); d[2] = u8(rel >> 8); d[3] = u8(rel >> 16); d[4] = u8(rel >> 24);
@@ -650,7 +656,7 @@ bool InstallControllerFix()
     const u8 ret = 0xC3;
     WriteMemory(0x4AD440, &ret, 1);       // original force-feedback update: not used with XInput rumble
     g_cfg.installed = true;
-    g_log.Printf("ControllerFix: installed (vibration=%d)", g_cfg.vibration);
+    g_log.Printf("Input: installed (ControllerFix=%d KeyboardMouse=%d vibration=%d)", g_cfg.pad, g_cfg.kbm, g_cfg.vibration);
     return true;
 }
 

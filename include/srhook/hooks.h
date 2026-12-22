@@ -14,6 +14,11 @@ void __cdecl AspectHook();
 // matching the current resolution and calls IDirect3DViewport2::SetViewport2.
 void __cdecl ViewportHook();
 
+// DebugKeys=1 (default): the debug hotkeys work (M, numpad *, numpad -, `, and 2/3/5 with -t2p).
+// 0 turns all of them off. F9 (widescreen toggle) is not a debug key and always works.
+void SetDebugKeys(int enabled);
+bool DebugKeysEnabled();
+
 // Writes seconds * 1000 as a 16-bit immediate at kToggleImm16 and clears kToggleClearVar.
 void SetToggleImmediate(int seconds);
 

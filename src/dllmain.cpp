@@ -72,6 +72,8 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE, DWORD reason, LPVOID)
             g_log.SetEnabled(true);
         }
 
+        SetDebugKeys(haveIni ? ini.ReadInt("Hook", "DebugKeys", 1, true) : 1);
+
         LoadConfigAndPatchFps();
         SetWidescreenMode(haveIni ? ini.ReadInt("Hook", "Widescreen", 1, true) : 1);
 
@@ -80,6 +82,7 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE, DWORD reason, LPVOID)
         // SR1Patch-style input (XInput, DirectInput8 keyboard/mouse, camera control, rumble).
         SetControllerFix(haveIni ? ini.ReadInt("Hook", "ControllerFix", 1, true) : 1,
                          haveIni ? ini.ReadInt("Hook", "Vibration", 1, true) : 1);
+        SetMouseControl(haveIni ? ini.ReadInt("Hook", "MouseControl", 1, true) : 1);
         InstallControllerFix();
 
         // The HUD remap belongs to the legacy (stretched 4:3) method only: the SR1Patch-style

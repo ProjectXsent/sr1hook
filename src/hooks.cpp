@@ -27,10 +27,14 @@ constexpr WPARAM kVkOem3     = 0xC0;
 constexpr WPARAM kVkF9       = 0x78;
 
 bool g_toggle = false; // original: byte at 0x1000CE0D
+bool g_debugKeys = true;
 
 using GameFn = void(__cdecl*)();
 
 } // namespace
+
+void SetDebugKeys(int enabled) { g_debugKeys = enabled != 0; }
+bool DebugKeysEnabled() { return g_debugKeys; }
 
 void SetToggleImmediate(int seconds)
 {
@@ -48,6 +52,9 @@ LRESULT __cdecl WndProcHook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
     // Only keys 0x4D..0xC0 are looked at. Every WM_KEYDOWN (handled or not) is swallowed:
     // the original never forwards key-down messages to the game's WndProc.
+    if (!g_debugKeys && wParam != kVkF9)
+        return 0;   // debug hotkeys disabled; the key press is swallowed like any other
+
     switch (wParam) {
     case kVkM:
         if (!g_toggle) {
