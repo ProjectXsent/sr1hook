@@ -9,14 +9,13 @@
 //   sr_a08  = 2048 * (W / w43 - 1)
 //   sr_a0c  = 160  * (W / w43 - 1)
 
-#if defined(_MSC_VER)
-// ---- MSVC (x86): naked functions with inline assembly -------------------------------------
-// Same code as the GCC block below. Inline asm resolves the extern "C" globals by name.
+#ifdef _MSC_VER
 
+// Clip rectangle: widen by (half - 256) on both sides.
 extern "C" __declspec(naked) void sr_thunkE()
 {
     __asm {
-        mov eax, dword ptr [sr_half]
+        mov eax, sr_half
         sub ax, 0x100
         sub word ptr [esi], ax
         add word ptr [esi + 4], ax
@@ -25,76 +24,73 @@ extern "C" __declspec(naked) void sr_thunkE()
     }
 }
 
+// Clamp x1 to -(half - 256).
 extern "C" __declspec(naked) void sr_thunkF()
 {
     __asm {
-        mov eax, dword ptr [sr_half]
+        mov eax, sr_half
         sub ax, 0x100
         neg eax
         cmp word ptr [esi], ax
-        jge skip
+        jge done
         mov word ptr [esi], ax
-    skip:
+        done:
         ret
     }
 }
 
+// Model translation X.
 extern "C" __declspec(naked) void sr_thunkA()
 {
     __asm {
         movsx edx, word ptr [eax]
         add edx, ecx
-        sub edx, dword ptr [sr_a08]
+        sub edx, sr_a08
         ret
     }
 }
 
+// Scale a width in EAX by W / w43, then do the push.
 extern "C" __declspec(naked) void sr_thunkB()
 {
     __asm {
-        // NB: MSVC's inline assembler can treat a bare `[constant]` as an immediate, so absolute
-        // game addresses always go through a register. ECX is free here (popped below).
-        mov ecx, 0xC409D4
-        imul eax, dword ptr [ecx]
+        imul eax, dword ptr ds:[0xC409D4]
         cdq
-        idiv dword ptr [sr_w43]
+        idiv sr_w43
         pop ecx
         push 0x4F5BB0
         jmp ecx
     }
 }
 
+// Screen centre, X moved right by (half - 256).
 extern "C" __declspec(naked) void sr_thunkC()
 {
     __asm {
         mov ecx, dword ptr [esp + 4]
-        mov eax, 0x507F00
-        mov eax, dword ptr [eax]
+        mov eax, dword ptr ds:[0x507F00]
         mov dword ptr [ecx], eax
-        mov eax, dword ptr [sr_half]
+        mov eax, sr_half
         add eax, -0x100
         add word ptr [ecx], ax
         ret
     }
 }
 
+// Widen the 0..320 bounds, then run the original.
 extern "C" __declspec(naked) void sr_thunkD()
 {
     __asm {
-        // MSVC's inline assembler rejects `sub/add dword ptr [imm], reg`, so go through ECX
-        // (saved/restored: the original callee may rely on it).
-        push ecx
-        mov eax, dword ptr [sr_a0c]
-        mov ecx, 0xC64600
-        sub dword ptr [ecx], eax
-        add dword ptr [ecx + 4], eax
-        pop ecx
+        mov eax, sr_a0c
+        sub dword ptr ds:[0xC64600], eax
+        mov eax, sr_a0c
+        add dword ptr ds:[0xC64604], eax
         mov eax, 0x481480
         jmp eax
     }
 }
 
-#else  // GCC / MinGW
+#else
 
 asm(R"(
 .text
@@ -160,4 +156,4 @@ _sr_thunkD:
 .att_syntax prefix
 )");
 
-#endif // _MSC_VER
+#endif

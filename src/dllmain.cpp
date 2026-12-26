@@ -1,4 +1,4 @@
-// SRHook for Soul Reaver 1, GOG build of kain2.exe).
+// SRHook - reconstructed from SRHook.dll (Soul Reaver 1, GOG build of kain2.exe).
 //
 // The DLL has no exports. Once loaded into the game process (injection, import patch or an
 // ASI-style loader) DllMain applies all patches immediately.
@@ -10,6 +10,8 @@
 #include "srhook/patch_engine.h"
 #include "srhook/patches.h"
 #include "srhook/widescreen.h"
+#include "srhook/input.h"
+#include "srhook/video.h"
 
 namespace {
 
@@ -61,7 +63,6 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE, DWORD reason, LPVOID)
         WriteMemory(addr::kWndProcSlot, &hook, sizeof(hook));
 
         InitTimer();
-
         static const char kIniPath[] = ".\\SRHook.ini";
         Ini ini;
         const bool haveIni = ini.Open(kIniPath);
@@ -72,10 +73,28 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE, DWORD reason, LPVOID)
             g_log.SetEnabled(true);
         }
 
+        SetDebugKeys(haveIni ? ini.ReadInt("Hook", "DebugKeys", 1, true) : 1);
+
+        SetAltF4Fix(haveIni ? ini.ReadInt("Hook", "AltF4Fix", 1, true) : 1);
+
         LoadConfigAndPatchFps();
         SetWidescreenMode(haveIni ? ini.ReadInt("Hook", "Widescreen", 1, true) : 1);
 
         ApplyAllPatches();
+        ApplyOptionalPatches(haveIni ? ini.ReadInt("Hook", "AltTabFix", 1, true) : 1,
+                             haveIni ? ini.ReadInt("Hook", "SkipConfig", 0, true) : 0);
+        ApplyWindowPatches(haveIni ? ini.ReadInt("Hook", "RunInBackground", 0, true) : 0,
+                           haveIni ? ini.ReadInt("Hook", "AlwaysOnTop", 1, true) : 1);
+
+        // SR1Patch-style input (SDL3 gamepad, DirectInput8 keyboard/mouse, camera control, rumble).
+        SetControllerFix(haveIni ? ini.ReadInt("Hook", "ControllerFix", 1, true) : 1,
+                         haveIni ? ini.ReadInt("Hook", "Vibration", 1, true) : 1);
+        SetMouseControl(haveIni ? ini.ReadInt("Hook", "MouseControl", 1, true) : 1);
+        InstallControllerFix();
+
+        // SR1Patch-style Bink movie player.
+        SetSkipIntro(haveIni ? ini.ReadInt("Hook", "SkipIntro", 0, true) : 0);
+        InstallVideoPlayer();
 
         // The HUD remap belongs to the legacy (stretched 4:3) method only: the SR1Patch-style
         // widescreen lays out the 2D layer itself.

@@ -27,10 +27,16 @@ constexpr WPARAM kVkOem3     = 0xC0;
 constexpr WPARAM kVkF9       = 0x78;
 
 bool g_toggle = false; // original: byte at 0x1000CE0D
+bool g_debugKeys = true;
+bool g_altF4Fix = true;
 
 using GameFn = void(__cdecl*)();
 
 } // namespace
+
+void SetAltF4Fix(int enabled) { g_altF4Fix = enabled != 0; }
+void SetDebugKeys(int enabled) { g_debugKeys = enabled != 0; }
+bool DebugKeysEnabled() { return g_debugKeys; }
 
 void SetToggleImmediate(int seconds)
 {
@@ -43,11 +49,19 @@ LRESULT __cdecl WndProcHook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     using WndProcFn = LRESULT(CALLBACK*)(HWND, UINT, WPARAM, LPARAM);
 
+    // Same effect as the kain2_alt_f4.exe patch (code cave at 0x4EBB40): Alt+F4 runs the game's
+    // WM_CLOSE handler. Bit 29 of lParam is set while Alt is held.
+    if (g_altF4Fix && msg == WM_SYSKEYDOWN && wParam == VK_F4 && (lParam & (1 << 29)))
+        return reinterpret_cast<WndProcFn>(kOrigWndProc)(hwnd, WM_CLOSE, 0, 0);
+
     if (msg != WM_KEYDOWN)
         return reinterpret_cast<WndProcFn>(kOrigWndProc)(hwnd, msg, wParam, lParam);
 
     // Only keys 0x4D..0xC0 are looked at. Every WM_KEYDOWN (handled or not) is swallowed:
     // the original never forwards key-down messages to the game's WndProc.
+    if (!g_debugKeys && wParam != kVkF9)
+        return 0;   // debug hotkeys disabled; the key press is swallowed like any other
+
     switch (wParam) {
     case kVkM:
         if (!g_toggle) {
@@ -84,17 +98,22 @@ LRESULT __cdecl WndProcHook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return 0;
 }
 
-void __cdecl AspectHook()
+int __cdecl AspectHook()
 {
-    reinterpret_cast<GameFn>(kAspectOrigFn)();
+    // The resolution is already set here. SR1Patch patches before the display is built, so do the same.
+    if (WidescreenMode() == 1)
+        ApplyWidescreen();
+    // Both callers test the result of the display init, so it has to be passed on.
+    const int result = reinterpret_cast<int(__cdecl*)()>(kAspectOrigFn)();
     if (WidescreenMode() == 1) {
         ApplyWidescreen();          // SR1Patch-style widescreen (default)
-        return;
+        return result;
     }
     // legacy: publish width / height as the renderer's aspect ratio
     const float aspect = static_cast<float>(
         static_cast<double>(At<int>(kScreenWidthVar)) / static_cast<double>(At<int>(kScreenHeightVar)));
     WriteMemory(kAspectFloat, &aspect, sizeof(aspect));
+    return result;
 }
 
 void __cdecl ViewportHook()
